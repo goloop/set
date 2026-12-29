@@ -7,7 +7,7 @@ elements of a `comparable` type, built directly on the built-in map.
 
 An element's identity is the language's own equality (`==`). Two elements are
 the same if and only if they compare equal, and the runtime map decides
-uniqueness — there is no hashing, no reflection and no custom equality contract.
+uniqueness - there is no hashing, no reflection and no custom equality contract.
 As a result a Set can never silently drop an element to a collision, and `Len`
 always reflects the true number of distinct elements.
 
@@ -66,7 +66,7 @@ func main() {
 ```
 
 > A `Set` is **not** safe for concurrent use, like the built-in map it is built
-> on — synchronize externally if a shared set is mutated from several goroutines.
+> on - synchronize externally if a shared set is mutated from several goroutines.
 
 ## Documentation
 

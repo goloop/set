@@ -1,4 +1,4 @@
-# set — reference
+# set - reference
 
 The full reference for the `set` package: the mental model, element identity,
 construction, the full method surface, the package-level generics, iteration,
@@ -27,7 +27,7 @@ elements of a `comparable` type, built directly on the built-in map.
 
 The defining choice is that **an element's identity is the language's own
 equality (`==`)**. Two elements are the same if and only if they compare equal,
-and the runtime map decides uniqueness — there is no hashing, no reflection and
+and the runtime map decides uniqueness - there is no hashing, no reflection and
 no custom equality contract. As a result:
 
 - A `Set` can never silently drop an element to a hash collision.
@@ -79,7 +79,7 @@ func Collect[T comparable](seq iter.Seq[T]) *Set[T]
 empty (`set.New[int]()`). `NewWithCapacity` preallocates the backing map when
 the size is known. `Collect` builds a set from any `iter.Seq[T]`.
 
-The zero value is usable directly — `var s set.Set[int]` is an empty,
+The zero value is usable directly - `var s set.Set[int]` is an empty,
 ready-to-use set (the first insertion allocates the backing map). `New` is still
 preferred when the size is known.
 
@@ -155,7 +155,7 @@ func (s *Set[T]) IsProperSuperset(other *Set[T]) bool
 func (s *Set[T]) IsDisjoint(other *Set[T]) bool
 ```
 
-`IsSubset`/`IsSuperset` are the **non-strict** relations — a set is a subset and
+`IsSubset`/`IsSuperset` are the **non-strict** relations - a set is a subset and
 superset of itself, matching the standard mathematical definitions. Use the
 `Proper` variants for the strict relations.
 
@@ -241,7 +241,7 @@ may accumulate into a different type. `Any`/`All` are simple linear scans.
 ```go
 s := set.New(1, 2, 3)
 
-data, _ := json.Marshal(s) // e.g. [1,2,3] (order unspecified)
+data, _ := json.Marshal(s) // [1,2,3]
 
 var back set.Set[int]
 _ = json.Unmarshal(data, &back)
@@ -250,6 +250,16 @@ back.Equal(s) // true
 
 A set marshals to a JSON array and unmarshals from one, deduplicating on the
 way in.
+
+Elements whose kind is a string, an integer or a float are written in ascending
+order, so the same set always gives the same JSON - safe to compare, to hash
+and to keep in a golden file. The order of elements of any other type (structs,
+arrays, pointers) is not specified.
+
+Keep a set in a struct field or a map value as `*set.Set[T]`. The methods have
+pointer receivers, as `bytes.Buffer` has, and `encoding/json` reaches them only
+through a pointer or an addressable value: a `set.Set[T]` field of a struct
+passed to `json.Marshal` by value is written as `{}`.
 
 ## Concurrency
 
@@ -285,7 +295,7 @@ caller, who knows the application's concurrency model, choose the right strategy
 **Value identity for structs.** Store struct values, not pointers, so equal
 records collapse to one element.
 
-**Stable output.** The iteration order is unspecified — pass results through
+**Stable output.** The iteration order is unspecified - pass results through
 `set.Sorted` (or the `Sorted` method) whenever the order is observable, e.g. in
 tests or serialized output.
 

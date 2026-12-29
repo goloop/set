@@ -58,7 +58,7 @@ func TestFoldProduct(t *testing.T) {
 		t.Fatalf("Fold product = %d, want 24", product)
 	}
 
-	// The same operation via Reduce (zero start) is wrong on purpose — it
+	// The same operation via Reduce (zero start) is wrong on purpose - it
 	// demonstrates why Fold exists.
 	bad := Reduce(s, func(acc, v int) int { return acc * v })
 	if bad != 0 {

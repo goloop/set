@@ -1,6 +1,11 @@
 package set
 
-import "testing"
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"testing"
+)
 
 // Aliases must delegate to their canonical methods.
 func TestAliases(t *testing.T) {
@@ -77,4 +82,132 @@ func TestProperRelationsEdges(t *testing.T) {
 	if a.IsProperSubset(nil) || empty.IsProperSubset(nil) {
 		t.Fatal("nothing is a proper subset of ∅")
 	}
+}
+
+type edgeName string
+
+type edgeCode int16
+
+type edgeRatio float32
+
+type edgePoint struct{ X, Y int }
+
+// The same set gives the same JSON, in ascending order, for every type that
+// has a natural one.
+func TestJSONIsOrdered(t *testing.T) {
+	ints := New[int]()
+	names := New[edgeName]()
+	codes := New[edgeCode]()
+	strs := New[string]()
+	for i := 300; i > -300; i -= 7 {
+		ints.Add(i)
+		codes.Add(edgeCode(i))
+		strs.Add(fmt.Sprintf("k%04d", i+300))
+		names.Add(edgeName(fmt.Sprintf("n%04d", i+300)))
+	}
+
+	check := func(name string, v any, sorted func(raw []byte) bool) {
+		t.Helper()
+		first, err := json.Marshal(v)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !sorted(first) {
+			t.Errorf("%s is not in ascending order: %.80s", name, first)
+		}
+		for range 20 {
+			again, _ := json.Marshal(v)
+			if string(again) != string(first) {
+				t.Fatalf("%s: two encodings differ", name)
+			}
+		}
+	}
+	numbers := func(raw []byte) bool {
+		var v []float64
+		return json.Unmarshal(raw, &v) == nil && len(v) > 1 && slices.IsSorted(v)
+	}
+	words := func(raw []byte) bool {
+		var v []string
+		return json.Unmarshal(raw, &v) == nil && len(v) > 1 && slices.IsSorted(v)
+	}
+
+	check("int", ints, numbers)
+	check("named int16", codes, numbers)
+	check("string", strs, words)
+	check("named string", names, words)
+	check("int64", New[int64](9, -1, 5), numbers)
+	check("int32", New[int32](9, -1, 5), numbers)
+	check("int8", New[int8](9, -1, 5), numbers)
+	check("uint", New[uint](9, 1, 5), numbers)
+	check("uint64", New[uint64](9, 1, 5), numbers)
+	check("uint32", New[uint32](9, 1, 5), numbers)
+	check("uint16", New[uint16](9, 1, 5), numbers)
+	check("float64", New(2.5, -1, 0.25), numbers)
+	check("float32", New[float32](2.5, -1, 0.25), numbers)
+	check("named float32", New[edgeRatio](2.5, -1, 0.25), numbers)
+
+	// A type without a natural order still round-trips.
+	points := New(edgePoint{1, 2}, edgePoint{3, 4}, edgePoint{5, 6})
+	raw, err := json.Marshal(points)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Set[edgePoint]
+	if err := json.Unmarshal(raw, &back); err != nil || !back.Equal(points) {
+		t.Errorf("struct set: %s, %v", raw, err)
+	}
+	bools := New(true, false)
+	if raw, err := json.Marshal(bools); err != nil || len(raw) == 0 {
+		t.Errorf("bool set: %s, %v", raw, err)
+	}
+
+	// The small sets.
+	if raw, _ := json.Marshal(New[int]()); string(raw) != "[]" {
+		t.Errorf("empty set: %s", raw)
+	}
+	if raw, _ := json.Marshal(New(7)); string(raw) != "[7]" {
+		t.Errorf("set of one: %s", raw)
+	}
+}
+
+// Removing from a nil set is removing from an empty one.
+func TestNilSetRemovals(t *testing.T) {
+	var s *Set[int]
+	s.Delete(1, 2)
+	s.Clear()
+	s.Overwrite()
+	if v, ok := s.Pop(); ok || v != 0 {
+		t.Errorf("Pop on a nil set: %v, %v", v, ok)
+	}
+	if s.Len() != 0 {
+		t.Errorf("Len = %d", s.Len())
+	}
+
+	var zero Set[int]
+	zero.Delete(1)
+	zero.Clear()
+	if _, ok := zero.Pop(); ok {
+		t.Error("Pop on the zero set")
+	}
+}
+
+func BenchmarkMarshalJSON(b *testing.B) {
+	ints := New[int]()
+	names := New[edgeName]()
+	for i := range 1000 {
+		ints.Add(i * 7919 % 10007)
+		names.Add(edgeName(fmt.Sprintf("n%d", i*7919%10007)))
+	}
+	b.Run("int", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _ = ints.MarshalJSON()
+		}
+	})
+	b.Run("named", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _ = names.MarshalJSON()
+		}
+	})
 }

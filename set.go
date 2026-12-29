@@ -2,9 +2,11 @@ package set
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"iter"
+	"reflect"
 	"slices"
 )
 
@@ -15,7 +17,7 @@ import (
 // and no possibility of silently losing elements to a hash collision; the
 // runtime map decides uniqueness.
 //
-// The comparable constraint covers all the usual element types — the numeric
+// The comparable constraint covers all the usual element types - the numeric
 // kinds, string, bool, pointers, channels, interfaces, and any struct or
 // array whose fields are themselves comparable. Slices, maps and functions
 // are not comparable and therefore cannot be Set elements directly; when you
@@ -121,15 +123,16 @@ func (s *Set[T]) AddSeq(seq iter.Seq[T]) {
 }
 
 // Delete removes the given items from the set. Items that are not present are
-// ignored.
+// ignored. On a nil set there is nothing to remove and Delete does nothing.
 //
 // Example usage:
 //
 //	s := set.New(1, 2, 3, 4)
 //	s.Delete(1, 3) // s is 2 and 4
 func (s *Set[T]) Delete(items ...T) {
+	m := s.items()
 	for _, v := range items {
-		delete(s.m, v)
+		delete(m, v)
 	}
 }
 
@@ -141,7 +144,7 @@ func (s *Set[T]) Delete(items ...T) {
 //	s := set.New(1, 2, 3)
 //	s.Clear() // s is now empty
 func (s *Set[T]) Clear() {
-	clear(s.m)
+	clear(s.items())
 }
 
 // Overwrite replaces the entire contents of the set with the given items, as
@@ -152,7 +155,7 @@ func (s *Set[T]) Clear() {
 //	s := set.New(1, 2, 3)
 //	s.Overwrite(5, 6, 7) // s is now 5, 6 and 7
 func (s *Set[T]) Overwrite(items ...T) {
-	clear(s.m)
+	clear(s.items())
 	s.Add(items...)
 }
 
@@ -327,8 +330,9 @@ func (s *Set[T]) Filtered(fn func(item T) bool) []T {
 //	s := set.New(1, 2, 3)
 //	v, ok := s.Pop() // v is one of 1, 2, 3; ok is true
 func (s *Set[T]) Pop() (T, bool) {
-	for v := range s.m {
-		delete(s.m, v)
+	m := s.items()
+	for v := range m {
+		delete(m, v)
 		return v, true
 	}
 
@@ -710,9 +714,89 @@ func (s *Set[T]) All(fn func(item T) bool) bool {
 }
 
 // MarshalJSON implements the json.Marshaler interface. The set is encoded as a
-// JSON array of its elements; the order is not specified.
+// JSON array of its elements.
+//
+// Elements whose kind is a string, an integer or a float are written in
+// ascending order, so the same set always gives the same JSON. The order of
+// elements of any other type is not specified.
+//
+// The method has a pointer receiver, so encoding/json finds it only through a
+// pointer or an addressable value. Hold a set in a struct field or a map value
+// as *Set[T]: a Set[T] held by value in a struct that is itself passed by
+// value is written as an empty object.
 func (s *Set[T]) MarshalJSON() ([]byte, error) {
-	return json.Marshal(s.Elements())
+	elements := s.Elements()
+	sortNatural(elements)
+	return json.Marshal(elements)
+}
+
+// sortNatural sorts elements in ascending order when T has a natural one:
+// when its kind is a string, an integer or a float. It leaves any other type
+// as it is.
+func sortNatural[T comparable](elements []T) {
+	if len(elements) < 2 {
+		return
+	}
+
+	// The predeclared types need no reflection.
+	switch e := any(elements).(type) {
+	case []string:
+		slices.Sort(e)
+		return
+	case []int:
+		slices.Sort(e)
+		return
+	case []int64:
+		slices.Sort(e)
+		return
+	case []int32:
+		slices.Sort(e)
+		return
+	case []uint:
+		slices.Sort(e)
+		return
+	case []uint64:
+		slices.Sort(e)
+		return
+	case []uint32:
+		slices.Sort(e)
+		return
+	case []float64:
+		slices.Sort(e)
+		return
+	}
+
+	// A named type is sorted by the value under it, read once per element.
+	switch reflect.TypeFor[T]().Kind() {
+	case reflect.String:
+		sortByKey(elements, func(v reflect.Value) string { return v.String() })
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		sortByKey(elements, func(v reflect.Value) int64 { return v.Int() })
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32,
+		reflect.Uint64, reflect.Uintptr:
+		sortByKey(elements, func(v reflect.Value) uint64 { return v.Uint() })
+	case reflect.Float32, reflect.Float64:
+		sortByKey(elements, func(v reflect.Value) float64 { return v.Float() })
+	}
+}
+
+// sortByKey sorts elements by the key that keyOf reads from each of them.
+func sortByKey[T comparable, K cmp.Ordered](elements []T, keyOf func(reflect.Value) K) {
+	type keyed struct {
+		key   K
+		value T
+	}
+
+	// The slice is handed to reflect once, not each element in turn.
+	rv := reflect.ValueOf(elements)
+	pairs := make([]keyed, len(elements))
+	for i, v := range elements {
+		pairs[i] = keyed{key: keyOf(rv.Index(i)), value: v}
+	}
+	slices.SortFunc(pairs, func(a, b keyed) int { return cmp.Compare(a.key, b.key) })
+	for i := range pairs {
+		elements[i] = pairs[i].value
+	}
 }
 
 // UnmarshalJSON implements the json.Unmarshaler interface. It decodes a JSON

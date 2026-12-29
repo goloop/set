@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-29
+
+Write sets of strings, integers and floats to JSON in ascending order, so the same set always gives the same output.
+
+Delete, Clear and Pop on a nil set do nothing instead of panicking.
+
 ## [2.1.2] - 2026-10-18
 
 Handle nil sets consistently and intersect from the smallest input.
