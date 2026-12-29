@@ -713,17 +713,15 @@ func (s *Set[T]) All(fn func(item T) bool) bool {
 	return true
 }
 
-// MarshalJSON implements the json.Marshaler interface. The set is encoded as a
-// JSON array of its elements.
+// MarshalJSON passes the elements to json.Marshal as a slice of type []T.
 //
-// Elements whose kind is a string, an integer or a float are written in
-// ascending order, so the same set always gives the same JSON. The order of
-// elements of any other type is not specified.
+// Elements whose kind is a string, an integer or a float are sorted in
+// ascending order before encoding. The order of other elements is unspecified.
 //
-// A set of bytes is the one exception to the array: encoding/json writes a
-// []byte as a base64 string, and so a Set[byte], or a set of any type whose
-// kind is uint8, is a string that holds its sorted bytes. UnmarshalJSON
-// reads that string back.
+// The result is normally a JSON array. For Set[byte], encoding/json writes
+// the sorted bytes as a base64 string. This also applies to a named type T
+// of kind uint8 unless *T implements json.Marshaler or encoding.TextMarshaler.
+// In that case encoding/json uses the element method and writes an array.
 //
 // The method has a pointer receiver, so encoding/json finds it only through a
 // pointer or an addressable value. Hold a set in a struct field or a map value
@@ -804,9 +802,9 @@ func sortByKey[T comparable, K cmp.Ordered](elements []T, keyOf func(reflect.Val
 	}
 }
 
-// UnmarshalJSON implements the json.Unmarshaler interface. It decodes a JSON
-// array and replaces the contents of the set with its elements, collapsing
-// duplicates.
+// UnmarshalJSON decodes the input into []T and replaces the contents of the
+// set with its elements, collapsing duplicates. A Set[byte] accepts both a
+// base64 string and an array of byte values.
 //
 // A JSON null is a no-op, leaving the set unchanged, as is conventional for
 // json.Unmarshaler implementations in the standard library.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -214,6 +215,36 @@ func BenchmarkMarshalJSON(b *testing.B) {
 
 type edgeByte uint8
 
+type textByte uint8
+
+func (v textByte) MarshalText() ([]byte, error) {
+	return strconv.AppendUint(nil, uint64(v), 10), nil
+}
+
+type jsonByte uint8
+
+func (v *jsonByte) MarshalJSON() ([]byte, error) {
+	return strconv.AppendUint(nil, uint64(*v), 10), nil
+}
+
+func TestJSONOfBytesWithMethods(t *testing.T) {
+	for _, tc := range []struct {
+		set  any
+		want string
+	}{
+		{New[edgeByte](2, 1), `"AQI="`},
+		{New[textByte](2, 1), `["1","2"]`},
+		{New[jsonByte](2, 1), `[1,2]`},
+		{New[textByte](), `[]`},
+		{New[jsonByte](), `[]`},
+	} {
+		data, err := json.Marshal(tc.set)
+		if err != nil || string(data) != tc.want {
+			t.Errorf("%T: %s, %v, want %s", tc.set, data, err, tc.want)
+		}
+	}
+}
+
 // A set of bytes is written the way encoding/json writes a []byte: as a
 // base64 string of the sorted bytes. The form is part of the contract.
 func TestJSONOfBytesIsAString(t *testing.T) {
@@ -233,6 +264,10 @@ func TestJSONOfBytesIsAString(t *testing.T) {
 	}
 	full, fullBack := New[byte](3, 1, 2), New[byte]()
 	check("bytes", full, `"AQID"`, fullBack, func() bool { return full.Equal(fullBack) })
+	var fromArray Set[byte]
+	if err := json.Unmarshal([]byte(`[3,2,1,2]`), &fromArray); err != nil || !full.Equal(&fromArray) {
+		t.Errorf("byte array: %v, %v", &fromArray, err)
+	}
 	empty, emptyBack := New[byte](), New[byte](7)
 	check("empty", empty, `""`, emptyBack, func() bool { return emptyBack.Len() == 0 })
 	named, namedBack := New[edgeByte](9, 5), New[edgeByte]()

@@ -248,19 +248,23 @@ _ = json.Unmarshal(data, &back)
 back.Equal(s) // true
 ```
 
-A set marshals to a JSON array and unmarshals from one, deduplicating on the
-way in.
+A set uses the JSON representation of a slice of its elements, usually an
+array. Decoding removes duplicates.
 
-Elements whose kind is a string, an integer or a float are written in ascending
-order, so the same set always gives the same JSON - safe to compare, to hash
-and to keep in a golden file. The order of elements of any other type (structs,
-arrays, pointers) is not specified.
+The set sorts strings, integers and floats in ascending order before encoding.
+With deterministic element encoders this gives stable JSON for comparisons
+and golden files. The order of other elements (structs, arrays, pointers)
+is unspecified.
 
-A set of bytes is the one exception to the array. `encoding/json` writes a
-`[]byte` as a base64 string, so a `set.Set[byte]`, or a set of any type whose
-kind is `uint8`, becomes a string that holds its sorted bytes: `"AQID"` for the
-bytes 1, 2 and 3, `""` for an empty set. The set reads that string back. Use
-`uint16` or a wider type when the JSON has to be an array of numbers.
+For `set.Set[byte]`, `encoding/json` writes the sorted bytes as a base64
+string. The bytes 1, 2 and 3 give `"AQID"`, and an empty set gives `""`.
+The set reads both that string and an array of byte values.
+
+The same encoding applies to a named type `T` of kind `uint8` unless `*T`
+implements `json.Marshaler` or `encoding.TextMarshaler`. In that case the
+encoder writes an array using the method of each element. For example, if
+`MarshalText` returns decimal digits, `set.New[T](2, 1)` gives `["1","2"]`.
+Use `uint16` or a wider integer type for a plain array of numbers.
 
 Keep a set in a struct field or a map value as `*set.Set[T]`. The methods have
 pointer receivers, as `bytes.Buffer` has, and `encoding/json` reaches them only

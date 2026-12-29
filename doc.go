@@ -77,9 +77,10 @@
 //
 // # JSON
 //
-// A Set encodes as a JSON array of its elements and decodes from one,
-// collapsing duplicates, via the standard encoding/json interfaces
-// MarshalJSON and UnmarshalJSON.
+// A Set uses the JSON representation of a slice of its elements. For
+// example, Set[int] writes an array and Set[byte] writes a base64 string.
+// See [Set.MarshalJSON] for ordering and custom element methods. Decoding
+// removes duplicates.
 //
 // Example usage:
 //
