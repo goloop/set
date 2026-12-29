@@ -211,3 +211,35 @@ func BenchmarkMarshalJSON(b *testing.B) {
 		}
 	})
 }
+
+type edgeByte uint8
+
+// A set of bytes is written the way encoding/json writes a []byte: as a
+// base64 string of the sorted bytes. The form is part of the contract.
+func TestJSONOfBytesIsAString(t *testing.T) {
+	check := func(name string, v any, want string, back any, equal func() bool) {
+		t.Helper()
+		data, err := json.Marshal(v)
+		if err != nil || string(data) != want {
+			t.Fatalf("%s: %s, %v, want %s", name, data, err, want)
+		}
+		var numbers []int
+		if json.Unmarshal(data, &numbers) == nil {
+			t.Errorf("%s: %s reads as an array of numbers", name, data)
+		}
+		if err := json.Unmarshal(data, back); err != nil || !equal() {
+			t.Errorf("%s: round trip: %v", name, err)
+		}
+	}
+	full, fullBack := New[byte](3, 1, 2), New[byte]()
+	check("bytes", full, `"AQID"`, fullBack, func() bool { return full.Equal(fullBack) })
+	empty, emptyBack := New[byte](), New[byte](7)
+	check("empty", empty, `""`, emptyBack, func() bool { return emptyBack.Len() == 0 })
+	named, namedBack := New[edgeByte](9, 5), New[edgeByte]()
+	check("named", named, `"BQk="`, namedBack, func() bool { return named.Equal(namedBack) })
+
+	// The next width up is an array.
+	if data, _ := json.Marshal(New[uint16](3, 1, 2)); string(data) != `[1,2,3]` {
+		t.Errorf("uint16: %s", data)
+	}
+}

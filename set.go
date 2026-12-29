@@ -720,6 +720,11 @@ func (s *Set[T]) All(fn func(item T) bool) bool {
 // ascending order, so the same set always gives the same JSON. The order of
 // elements of any other type is not specified.
 //
+// A set of bytes is the one exception to the array: encoding/json writes a
+// []byte as a base64 string, and so a Set[byte], or a set of any type whose
+// kind is uint8, is a string that holds its sorted bytes. UnmarshalJSON
+// reads that string back.
+//
 // The method has a pointer receiver, so encoding/json finds it only through a
 // pointer or an addressable value. Hold a set in a struct field or a map value
 // as *Set[T]: a Set[T] held by value in a struct that is itself passed by

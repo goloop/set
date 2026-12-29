@@ -256,6 +256,12 @@ order, so the same set always gives the same JSON - safe to compare, to hash
 and to keep in a golden file. The order of elements of any other type (structs,
 arrays, pointers) is not specified.
 
+A set of bytes is the one exception to the array. `encoding/json` writes a
+`[]byte` as a base64 string, so a `set.Set[byte]`, or a set of any type whose
+kind is `uint8`, becomes a string that holds its sorted bytes: `"AQID"` for the
+bytes 1, 2 and 3, `""` for an empty set. The set reads that string back. Use
+`uint16` or a wider type when the JSON has to be an array of numbers.
+
 Keep a set in a struct field or a map value as `*set.Set[T]`. The methods have
 pointer receivers, as `bytes.Buffer` has, and `encoding/json` reaches them only
 through a pointer or an addressable value: a `set.Set[T]` field of a struct
